@@ -1,0 +1,376 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Enquiry Management - Vastu Farms{% endblock %}
+
+{% block content %}
+<!-- Filter Bar -->
+<div class="blog-filter-bar">
+  <div class="search-box blog-search">
+    <i class="bi bi-search search-icon"></i>
+    <input type="search" class="search-input" placeholder="Search enquiries..." id="searchInput">
+  </div>
+  <div class="blog-filter-actions">
+    <select class="filter-select" id="sourceFilter">
+      <option value="">All Sources</option>
+      <option value="web">Web</option>
+      <option value="service">Service</option>
+      <option value="product">Product</option>
+    </select>
+    <select class="filter-select" id="statusFilter">
+      <option value="">All Status</option>
+      <option value="read">Read</option>
+      <option value="unread">Unread</option>
+    </select>
+  </div>
+</div>
+
+<!-- Enquiries Table Card -->
+<div class="dashboard-card p-0">
+  <div class="table-responsive">
+    <table class="table table-blog">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Email</th>
+          <th>Subject</th>
+          <th>Source</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="enquiriesTableBody">
+        {% for enquiry in enquiries %}
+        <tr data-enquiry-id="{{ enquiry.pk }}" data-source="{{ enquiry.source }}" data-read="{{ enquiry.is_read }}">
+          <td>
+            <div class="author-cell">
+              <span>{{ enquiry.name }}</span>
+            </div>
+          </td>
+          <td>
+            <span>{{ enquiry.email }}</span>
+          </td>
+          <td>
+            <span class="subject-text">{{ enquiry.subject|truncatechars:30 }}</span>
+          </td>
+          <td>
+            <span class="source-badge badge badge-{{ enquiry.source }}">{{ enquiry.source|title }}</span>
+          </td>
+          <td>
+            <div class="table-actions">
+              <a href="#" class="action-btn-table external" onclick="viewEnquiryDetails('{{ enquiry.id }}')" title="View Details">
+                <i class="bi bi-eye"></i>
+              </a>
+              <a href="#" class="action-btn-table edit" onclick="editEnquiry('{{ enquiry.id }}')" title="Edit Enquiry">
+                <i class="bi bi-pencil"></i>
+              </a>
+              <button type="button" class="action-btn-table delete" onclick="deleteEnquiry('{{ enquiry.id }}', '{{ enquiry.subject|escapejs }}')" title="Delete Enquiry">
+                <i class="bi bi-trash"></i>
+              </button>
+              <button type="button" class="action-btn-table {% if enquiry.is_read %}read{% else %}unread{% endif %}" onclick="markAsRead('{{ enquiry.id }}', this)" title="{% if enquiry.is_read %}Mark as Unread{% else %}Mark as Read{% endif %}">
+                <i class="bi {% if enquiry.is_read %}bi-envelope-open{% else %}bi-envelope{% endif %}"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Enquiry Detail Modal -->
+<div class="modal fade" id="enquiryModal" tabindex="-1" aria-labelledby="enquiryModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="enquiryModalLabel">Enquiry Details</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body" id="enquiryModalBody">
+        <!-- Content will be populated dynamically -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary" onclick="markAsReadFromModal()">Mark as Read</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.source-badge {
+  padding: 0.25em 0.5em;
+  border-radius: 0.375rem;
+  font-size: 0.875em;
+  font-weight: 500;
+}
+
+.badge-web {
+  background-color: #d1ecf1;
+  color: #0c5460;
+}
+
+.badge-service {
+  background-color: #f8d7da;
+  color: #721c24;
+}
+
+.badge-product {
+  background-color: #d4edda;
+  color: #155724;
+}
+
+.subject-text {
+  font-weight: 500;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .table-responsive {
+    font-size: 0.875rem;
+  }
+  
+  .table th,
+  .table td {
+    padding: 0.5rem 0.25rem;
+  }
+}
+</style>
+
+<script>
+// Search functionality
+document.getElementById('searchInput').addEventListener('input', function() {
+  const searchTerm = this.value.toLowerCase();
+  const rows = document.querySelectorAll('#enquiriesTableBody tr');
+  
+  rows.forEach(row => {
+    const cells = row.querySelectorAll('td');
+    let found = false;
+    
+    cells.forEach(cell => {
+      if (cell.textContent.toLowerCase().includes(searchTerm)) {
+        found = true;
+      }
+    });
+    
+    row.style.display = found ? '' : 'none';
+  });
+});
+
+// Source filter
+document.getElementById('sourceFilter').addEventListener('change', function() {
+  const selectedSource = this.value;
+  const rows = document.querySelectorAll('#enquiriesTableBody tr');
+  
+  rows.forEach(row => {
+    const rowSource = row.getAttribute('data-source');
+    if (selectedSource === '' || rowSource === selectedSource) {
+      row.style.display = '';
+    } else {
+      row.style.display = 'none';
+    }
+  });
+});
+
+// Status filter
+document.getElementById('statusFilter').addEventListener('change', function() {
+  const selectedStatus = this.value;
+  const rows = document.querySelectorAll('#enquiriesTableBody tr');
+  
+  rows.forEach(row => {
+    const rowStatus = row.getAttribute('data-read');
+    let shouldShow = true;
+    
+    if (selectedStatus === 'read' && rowStatus !== 'True') {
+      shouldShow = false;
+    } else if (selectedStatus === 'unread' && rowStatus !== 'False') {
+      shouldShow = false;
+    }
+    
+    row.style.display = shouldShow ? '' : 'none';
+  });
+});
+
+// View enquiry details
+function viewEnquiryDetails(enquiryId) {
+  fetch(`/dashboard/api/enquiries/${enquiryId}/`)
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        const enquiry = data.enquiry;
+        const modalBody = document.getElementById('enquiryModalBody');
+        
+        modalBody.innerHTML = `
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <strong>ID:</strong><br>
+              <span>${enquiry.id}</span>
+            </div>
+            <div class="col-md-6 mb-3">
+              <strong>Name:</strong><br>
+              <span>${enquiry.name}</span>
+            </div>
+            <div class="col-md-6 mb-3">
+              <strong>Email:</strong><br>
+              <span>${enquiry.email}</span>
+            </div>
+            <div class="col-md-6 mb-3">
+              <strong>Phone:</strong><br>
+              <span>${enquiry.phone}</span>
+            </div>
+            <div class="col-md-6 mb-3">
+              <strong>Subject:</strong><br>
+              <span>${enquiry.subject}</span>
+            </div>
+            <div class="col-md-6 mb-3">
+              <strong>Source:</strong><br>
+              <span class="badge ${enquiry.source === 'web' ? 'badge-web' : enquiry.source === 'service' ? 'badge-service' : 'badge-product'}">${enquiry.source.charAt(0).toUpperCase() + enquiry.source.slice(1)}</span>
+            </div>
+            <div class="col-md-12 mb-3">
+              <strong>Message:</strong><br>
+              <p class="border p-3 rounded">${enquiry.message}</p>
+            </div>
+            <div class="col-md-6 mb-3">
+              <strong>Created At:</strong><br>
+              <span>${new Date(enquiry.created_at).toLocaleString()}</span>
+            </div>
+            <div class="col-md-6 mb-3">
+              <strong>Status:</strong><br>
+              <span class="status-badge-blog status-${enquiry.is_read ? 'read' : 'unread'}">
+                ${enquiry.is_read ? 'Read' : 'Unread'}
+              </span>
+            </div>
+          </div>
+        `;
+        
+        // Store the enquiry ID in the modal for later use
+        document.getElementById('enquiryModal').setAttribute('data-enquiry-id', enquiry.id);
+        
+        // Show the modal
+        const modal = new bootstrap.Modal(document.getElementById('enquiryModal'));
+        modal.show();
+      }
+    })
+    .catch(error => console.error('Error:', error));
+}
+
+// Mark as read from the table
+function markAsRead(enquiryId, button) {
+  fetch(`/dashboard/api/enquiries/${enquiryId}/mark-read/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+    }
+  })
+  .then(response => response.json())
+  .then(data => {
+    if (data.success) {
+      // Update the row to show as read
+      const row = button.closest('tr');
+      row.setAttribute('data-read', 'True');
+      
+      // Update the icon in the button
+      const icon = button.querySelector('i');
+      icon.className = 'bi bi-envelope-open';
+      
+      // Update button classes
+      button.classList.remove('unread');
+      button.classList.add('read');
+      
+      // Update the row in the table if status filter is active
+      const statusFilter = document.getElementById('statusFilter').value;
+      if (statusFilter === 'unread') {
+        row.style.display = 'none';
+      }
+    }
+  })
+  .catch(error => console.error('Error:', error));
+}
+
+// Edit enquiry function
+function editEnquiry(enquiryId) {
+  // Redirect to edit page (you can customize this URL)
+  alert('Edit functionality would redirect to edit page for enquiry ID: ' + enquiryId);
+  // window.location.href = `/dashboard/enquiries/${enquiryId}/edit/`;
+}
+
+// Delete enquiry function
+function deleteEnquiry(enquiryId, enquirySubject) {
+  if (confirm(`Are you sure you want to delete the enquiry "${enquirySubject}"?`)) {
+    fetch(`/dashboard/api/enquiries/${enquiryId}/delete/`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+      }
+    })
+    .then(response => response.json())
+    .then(data => {
+      if (data.success) {
+        // Remove the row from the table
+        const row = document.querySelector(`tr[data-enquiry-id="${enquiryId}"]`);
+        if (row) {
+          row.remove();
+        }
+        alert('Enquiry deleted successfully!');
+      } else {
+        alert('Error deleting enquiry: ' + (data.error || 'Unknown error'));
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      alert('An error occurred while deleting the enquiry.');
+    });
+  }
+}
+
+// Mark as read from modal
+function markAsReadFromModal() {
+  const modal = document.getElementById('enquiryModal');
+  const enquiryId = modal.getAttribute('data-enquiry-id');
+  
+  fetch(`/dashboard/api/enquiries/${enquiryId}/mark-read/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+    }
+  })
+  .then(response => response.json())
+  .then(data => {
+    if (data.success) {
+      // Close the modal
+      bootstrap.Modal.getInstance(modal).hide();
+      
+      // Update the row in the table
+      const row = document.querySelector(`tr[data-enquiry-id="${enquiryId}"]`);
+      if (row) {
+        row.setAttribute('data-read', 'True');
+        
+        // Update the envelope icon in the table row
+        const envelopeButton = row.querySelector('.action-btn-table.read, .action-btn-table.unread');
+        if (envelopeButton) {
+          const envelopeIcon = envelopeButton.querySelector('i');
+          if (envelopeIcon) {
+            envelopeIcon.className = 'bi bi-envelope-open';
+          }
+          // Update button classes
+          envelopeButton.classList.remove('unread');
+          envelopeButton.classList.add('read');
+        }
+        
+
+        
+        // Update the row in the table if status filter is active
+        const statusFilter = document.getElementById('statusFilter').value;
+        if (statusFilter === 'unread') {
+          row.style.display = 'none';
+        }
+      }
+    }
+  })
+  .catch(error => console.error('Error:', error));
+}
+</script>
+{% endblock %}
